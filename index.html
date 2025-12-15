@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Infinite Canvas Workspace</title>
+<style>
+body, html {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  height: 100%;
+}
+
+#canvas-container {
+  width: 100%;
+  height: 100%;
+  background: #eee;
+  cursor: grab;
+  position: relative;
+}
+
+.canvas-content {
+  position: absolute;
+  transform-origin: 0 0;
+}
+
+.object {
+  position: absolute;
+  background: white;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+  cursor: grab;
+  user-select: none;
+  padding: 10px;
+  box-sizing: border-box;
+}
+#context-menu {
+  position: absolute;
+  background: white;
+  border: 1px solid #333;
+  display: none;
+  z-index: 1000;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+}
+
+#context-menu button {
+  display: block;
+  width: 180px;
+  padding: 8px;
+  border: none;
+  background: white;
+  text-align: left;
+  cursor: pointer;
+}
+#context-menu button:hover { background: #ddd; }
+</style>
+</head>
+<body>
+
+<div id="canvas-container">
+  <div class="canvas-content" id="canvasContent"></div>
+</div>
+
+<div id="context-menu">
+  <button id="addText">Add Text Block</button>
+  <button id="addYouTube">Add YouTube Video</button>
+</div>
+
+<script>
+const container = document.getElementById('canvas-container');
+const content = document.getElementById('canvasContent');
+const contextMenu = document.getElementById('context-menu');
+
+let scale = 1;
+let offsetX = 0;
+let offsetY = 0;
+let isPanning = false;
+let startX, startY;
+
+// --- Panning ---
+container.addEventListener('mousedown', e => {
+  if (e.target === container) {
+    isPanning = true;
+    startX = e.clientX - offsetX;
+    startY = e.clientY - offsetY;
+    container.style.cursor = 'grabbing';
+  }
+});
+
+container.addEventListener('mousemove', e => {
+  if (isPanning) {
+    offsetX = e.clientX - startX;
+    offsetY = e.clientY - startY;
+    updateTransform();
+  }
+});
+
+container.addEventListener('mouseup', () => { isPanning = false; container.style.cursor = 'grab'; });
+container.addEventListener('mouseleave', () => { isPanning = false; container.style.cursor = 'grab'; });
+
+// --- Zoom ---
+container.addEventListener('wheel', e => {
+  e.preventDefault();
+  const oldScale = scale;
+  const zoomFactor = 0.1;
+  scale *= e.deltaY < 0 ? 1 + zoomFactor : 1 - zoomFactor;
+
+  const rect = container.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  offsetX -= (mx / oldScale - mx / scale);
+  offsetY -= (my / oldScale - my / scale);
+  updateTransform();
+});
+
+function updateTransform() {
+  content.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`;
+}
+
+// --- Drag objects ---
+let dragging = null;
+let dragOffsetX = 0;
+let dragOffsetY = 0;
+
+function makeDraggable(el) {
+  el.addEventListener('mousedown', e => {
+    dragging = el;
+    dragOffsetX = e.clientX / scale - parseFloat(el.style.left);
+    dragOffsetY = e.clientY / scale - parseFloat(el.style.top);
+    e.stopPropagation();
+  });
+}
+
+document.addEventListener('mousemove', e => {
+  if (dragging) {
+    dragging.style.left = e.clientX / scale - dragOffsetX + 'px';
+    dragging.style.top = e.clientY / scale - dragOffsetY + 'px';
+  }
+});
+
+document.addEventListener('mouseup', () => dragging = null);
+
+// --- Context menu ---
+container.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  contextMenu.style.left = e.clientX + 'px';
+  contextMenu.style.top = e.clientY + 'px';
+  contextMenu.style.display = 'block';
+});
+
+document.addEventListener('click', () => contextMenu.style.display = 'none');
+
+// --- Add Text Block ---
+document.getElementById('addText').addEventListener('click', () => {
+  const text = prompt("Enter text:");
+  if (!text) return;
+  const div = document.createElement('div');
+  div.className = 'object';
+  div.contentEditable = true;
+  div.innerText = text;
+  div.style.left = (container.clientWidth/2 - offsetX)/scale + 'px';
+  div.style.top = (container.clientHeight/2 - offsetY)/scale + 'px';
+  content.appendChild(div);
+  makeDraggable(div);
+});
+
+// --- Add YouTube Video ---
+document.getElementById('addYouTube').addEventListener('click', () => {
+  const url = prompt("Enter YouTube URL:");
+  if (!url) return;
+  const videoID = extractVideoID(url);
+  if (!videoID) { alert("Invalid URL"); return; }
+
+  const iframe = document.createElement('iframe');
+  iframe.src = `https://www.youtube.com/embed/${videoID}`;
+  iframe.width = 400;
+  iframe.height = 225;
+  iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+  iframe.allowFullscreen = true;
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'object';
+  wrapper.style.width = '400px';
+  wrapper.style.height = '225px';
+  wrapper.style.left = (container.clientWidth/2 - offsetX)/scale + 'px';
+  wrapper.style.top = (container.clientHeight/2 - offsetY)/scale + 'px';
+  wrapper.appendChild(iframe);
+  content.appendChild(wrapper);
+  makeDraggable(wrapper);
+});
+
+// --- Helper ---
+function extractVideoID(url) {
+  const regex = /(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)([^\s&]+)/;
+  const match = url.match(regex);
+  return match ? match[1] : null;
+}
+</script>
+</body>
+</html>
